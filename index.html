@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Temperature 与 Softmax 交互演示</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1f2933; --sub:#5b6b7a;
+    --accent:#2563eb; --accent2:#f59e0b; --line:#e4e8ee; --warn-bg:#fff7ed;
+    --warn-line:#fdba74; --ok-bg:#eff6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;line-height:1.7;}
+  .container{max-width:960px;margin:0 auto;padding:24px 20px 60px;}
+  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:14px;
+    padding:28px 32px;margin-bottom:20px;}
+  header h1{margin:0 0 8px;font-size:26px;}
+  header p{margin:0;opacity:.9;font-size:14px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:22px 26px;margin-bottom:20px;box-shadow:0 1px 3px rgba(31,41,51,.05);}
+  .card h2{margin:0 0 14px;font-size:18px;color:#1e3a8a;
+    border-left:4px solid var(--accent);padding-left:10px;}
+  .card h3{margin:18px 0 8px;font-size:15px;color:#374151;}
+  .sub{color:var(--sub);font-size:13px;margin:4px 0 12px;}
+  code,.mono{font-family:Consolas,"Courier New",monospace;background:#f1f5f9;
+    border-radius:4px;padding:1px 6px;font-size:.92em;}
+  .formula{background:#f8fafc;border:1px dashed var(--line);border-radius:8px;
+    padding:10px 14px;text-align:center;font-size:15px;margin:10px 0 16px;}
+  ol.steps{padding-left:22px;margin:0;}
+  ol.steps li{margin-bottom:6px;}
+  .temp-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  .temp-val{font-size:22px;font-weight:700;color:var(--accent);min-width:86px;
+    font-family:Consolas,monospace;}
+  input[type=range]{flex:1;accent-color:var(--accent);cursor:pointer;}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+  .presets button{border:1px solid var(--line);background:#fff;border-radius:6px;
+    padding:4px 12px;cursor:pointer;font-size:13px;color:var(--ink);}
+  .presets button:hover{background:var(--ok-bg);border-color:var(--accent);}
+  table.tokens{width:100%;border-collapse:collapse;margin-top:14px;}
+  table.tokens th,table.tokens td{border:1px solid var(--line);padding:8px 10px;
+    font-size:14px;text-align:left;vertical-align:middle;}
+  table.tokens th{background:#f8fafc;font-weight:600;}
+  table.tokens input[type=text]{width:100%;border:1px solid var(--line);border-radius:6px;
+    padding:5px 8px;font-size:14px;}
+  table.tokens input[type=text]:focus{outline:2px solid var(--accent);}
+  .logit-num{font-family:Consolas,monospace;min-width:56px;display:inline-block;text-align:right;}
+  .row-btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+  .btn{border:none;border-radius:8px;padding:8px 18px;cursor:pointer;font-size:14px;
+    color:#fff;background:var(--accent);}
+  .btn.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent);}
+  .btn.gray{background:#64748b;}
+  .btn:hover{filter:brightness(1.08);}
+  .bar-row{display:grid;grid-template-columns:90px 1fr 86px;align-items:center;
+    gap:12px;margin-bottom:10px;}
+  .bar-label{font-size:15px;font-weight:600;text-align:right;}
+  .bar-track{background:#eef2f7;border-radius:8px;height:30px;position:relative;
+    border:1px solid var(--line);}
+  .bar-fill{height:100%;border-radius:7px;background:linear-gradient(90deg,#60a5fa,#2563eb);
+    transition:width .18s ease;display:flex;align-items:center;}
+  .bar-fill.top{background:linear-gradient(90deg,#fbbf24,#f59e0b);}
+  .bar-pct{font-family:Consolas,monospace;font-size:14px;color:var(--sub);}
+  table.data{width:100%;border-collapse:collapse;font-size:13px;}
+  table.data th,table.data td{border:1px solid var(--line);padding:6px 10px;text-align:right;
+    font-family:Consolas,monospace;}
+  table.data th{background:#f8fafc;font-family:inherit;}
+  table.data td:first-child,table.data th:first-child{text-align:left;font-family:inherit;}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;min-height:34px;}
+  .chip{background:#e0edff;color:#1e40af;border-radius:14px;padding:2px 12px;font-size:13px;
+    border:1px solid #bfdbfe;}
+  .chip.hot{background:#fff1d6;color:#92400e;border-color:#fde68a;font-weight:600;}
+  .stats{font-size:14px;color:var(--sub);}
+  .stats b{color:var(--ink);}
+  .banner{border-radius:10px;padding:12px 16px;font-size:14px;margin-top:14px;display:none;}
+  .banner.low{display:block;background:var(--warn-bg);border:1px solid var(--warn-line);color:#92400e;}
+  .banner.high{display:block;background:#f0fdf4;border:1px solid #86efac;color:#166534;}
+  .banner b{display:block;margin-bottom:2px;}
+  .explain{background:#fefce8;border:1px solid #fde047;border-radius:10px;
+    padding:14px 18px;font-size:14px;margin-top:12px;}
+  .explain p{margin:6px 0;}
+  footer{text-align:center;color:var(--sub);font-size:12px;margin-top:26px;}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>Temperature 与 Softmax 交互演示</h1>
+  <p>拖动温度滑块，实时观察一组 logits 如何变成每个 token 的采样概率，以及参数走向极端时出现的退化现象。</p>
+</header>
+
+<!-- ============ 操作说明 ============ -->
+<section class="card">
+  <h2>操作说明</h2>
+  <ol class="steps">
+    <li><b>调温度</b>：拖动「温度 T」滑块（或点下面的快捷按钮），观察概率条实时变化。</li>
+    <li><b>调 logits</b>：表格里每个 token 的得分滑块可以单独拖动，观察概率如何重新分配；token 文字也可以直接改。</li>
+    <li><b>做实验</b>：点「采样 1 次 / 10 次 / 50 次」，看输出序列。把温度拉到 0.01 再采 50 次，会发现每次都是同一个 token —— 输出退化成了固定选择。</li>
+    <li><b>看边界</b>：把温度拉到最低或最高，页面会弹出黄色/绿色提示条，解释此刻发生了什么。</li>
+  </ol>
+  <p class="sub">参数含义：<b>logit</b> 是模型对每个候选 token 打出的原始未归一化得分（可正可负）；<b>温度 T（&gt;0）</b> 是采样前对 logits 做缩放的除数，T 越小分布越「尖」，T 越大分布越「平」。</p>
+</section>
+
+<!-- ============ 参数控制 ============ -->
+<section class="card">
+  <h2>参数控制</h2>
+  <h3>① 温度 T</h3>
+  <div class="temp-row">
+    <input type="range" id="tempSlider" min="-2" max="1" step="0.01" value="0" title="对数刻度滑块">
+    <span class="temp-val" id="tempVal">T = 1.00</span>
+  </div>
+  <p class="sub">滑块为对数刻度（0.01 → 10），低温区域更精细。</p>
+  <div class="presets" id="presets"></div>
+
+  <h3>② 候选 token 的 logits</h3>
+  <p class="sub">模拟场景：模型刚读完「我家的宠物是一只」，下面是它对下一个 token 的打分。</p>
+  <table class="tokens">
+    <thead><tr><th style="width:26%">token</th><th>logit 得分滑块（-6 ~ +6）</th><th style="width:70px">数值</th></tr></thead>
+    <tbody id="tokenBody"></tbody>
+  </table>
+  <div class="row-btns">
+    <button class="btn ghost" id="addToken">＋ 添加 token</button>
+    <button class="btn ghost" id="delToken">－ 删除最后一个</button>
+    <button class="btn gray" id="resetAll">恢复默认</button>
+  </div>
+</section>
+
+<!-- ============ 概率条 ============ -->
+<section class="card">
+  <h2>实时概率分布（softmax 输出）</h2>
+  <div class="formula mono">
+    p<sub>i</sub> = exp(z<sub>i</sub> / T) &nbsp;/&nbsp; Σ<sub>j</sub> exp(z<sub>j</sub> / T)
+  </div>
+  <div id="bars"></div>
+  <div class="banner" id="banner"></div>
+</section>
+
+<!-- ============ 数据表 ============ -->
+<section class="card">
+  <h2>数值明细表</h2>
+  <p class="sub">第 4 列已减去最大值（exp(z<sub>i</sub>/T − max)），这是工程上防止指数溢出的标准写法，不影响概率结果。</p>
+  <table class="data" id="dataTable">
+    <thead><tr><th>token</th><th>logit z<sub>i</sub></th><th>z<sub>i</sub>/T</th><th>exp(·−max)</th><th>概率 p<sub>i</sub></th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<!-- ============ 采样实验 ============ -->
+<section class="card">
+  <h2>采样实验：温度如何影响输出</h2>
+  <p class="sub">按当前概率分布随机抽 token。同一组 logits，不同温度下多抽几次，对比输出序列的差异。</p>
+  <div class="row-btns">
+    <button class="btn" id="sample1">采样 1 次</button>
+    <button class="btn" id="sample10">采样 10 次</button>
+    <button class="btn" id="sample50">采样 50 次</button>
+    <button class="btn gray" id="clearSample">清空</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="stats" id="sampleStats">尚未采样。</div>
+</section>
+
+<!-- ============ 反直觉解说 ============ -->
+<section class="card">
+  <h2>反直觉 / 边界现象：为什么会出现？</h2>
+  <div class="explain">
+    <p><b>◆ 温度 → 0：输出退化成固定选择。</b>
+    温度趋近 0 时，所有 logits 都被除以一个接近 0 的数，最大 logit 与其他 logit 的差距被放大成巨大的指数优势，softmax 概率塌缩成近似 one-hot，采样永远命中同一个 token —— 解码从「按概率采样」退化成「贪心（永远选最大）」，输出固定且重复，这就是温度边界上的确定性退化。</p>
+    <p><b>◆ 温度 → 很大：分布趋于均匀，模型「想说哪个都一样」。</b>
+    温度很大时 z<sub>i</sub>/T 都趋近 0，各项 exp 值趋近相同，概率分布逼近均匀；即使某个 token 的 logit 明显更高，也几乎不占优势，输出变得高度随机。</p>
+    <p class="sub">技术注记：当 T 极小且直接计算 exp(z/T) 时，数值会上溢/下溢，因此实现中先减去最大 logit 再取指数（上表第 4 列），这是 softmax 数值稳定的标准技巧。</p>
+  </div>
+</section>
+
+<footer>《大模型技术导论》结课作业 · 单文件交互网页 · 无任何外部依赖，双击即可打开</footer>
+</div>
+
+<script>
+(function(){
+  var DEFAULT = [
+    {text:"猫",   logit: 3.2},
+    {text:"狗",   logit: 2.6},
+    {text:"仓鼠", logit: 1.4},
+    {text:"鹦鹉", logit: 0.3},
+    {text:"蜥蜴", logit:-1.0}
+  ];
+  var tokens = DEFAULT.map(function(t){return {text:t.text, logit:t.logit};});
+  var samples = [];
+
+  var $ = function(id){return document.getElementById(id);};
+
+  // ---------- 温度滑块（对数刻度） ----------
+  var slider = $("tempSlider");
+  function getT(){
+    var s = parseFloat(slider.value);          // s ∈ [-2, 1]
+    return Math.pow(10, s);                   // T ∈ [0.01, 10]
+  }
+  function setT(T){
+    slider.value = Math.log10(Math.max(0.01, Math.min(10, T)));
+    render();
+  }
+  [0.01,0.05,0.1,0.5,1,2,5,10].forEach(function(T){
+    var b = document.createElement("button");
+    b.textContent = "T=" + T;
+    b.onclick = function(){setT(T);};
+    $("presets").appendChild(b);
+  });
+  slider.oninput = render;
+
+  // ---------- softmax ----------
+  function softmax(zs, T){
+    var xs = zs.map(function(z){return z / T;});
+    var m = Math.max.apply(null, xs);
+    var es = xs.map(function(x){return Math.exp(x - m);});
+    var sum = es.reduce(function(a,b){return a+b;}, 0);
+    return es.map(function(e){return e / sum;});
+  }
+
+  // ---------- token 表 ----------
+  var rowEls = [];
+  // 只在增删 token 时重建表格行；数值变化时原地更新。
+  // 若每次 render 都重建行，输入框会失去焦点、滑块拖动会被打断。
+  function buildRows(){
+    var tbody = $("tokenBody");
+    tbody.innerHTML = "";
+    rowEls = [];
+    tokens.forEach(function(tok, i){
+      var tr = document.createElement("tr");
+
+      var td1 = document.createElement("td");
+      var ti = document.createElement("input");
+      ti.type = "text"; ti.value = tok.text; ti.maxLength = 12;
+      ti.oninput = function(){tokens[i].text = ti.value || ("#" + (i+1)); render();};
+      td1.appendChild(ti);
+
+      var td2 = document.createElement("td");
+      var sl = document.createElement("input");
+      sl.type = "range"; sl.min = -6; sl.max = 6; sl.step = 0.1; sl.value = tok.logit;
+      sl.style.width = "100%"; sl.style.accentColor = "#2563eb";
+      sl.oninput = function(){tokens[i].logit = parseFloat(sl.value); render();};
+      td2.appendChild(sl);
+
+      var td3 = document.createElement("td");
+      var num = document.createElement("span");
+      num.className = "logit-num";
+      num.textContent = (tok.logit >= 0 ? "+" : "") + tok.logit.toFixed(1);
+      td3.appendChild(num);
+
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tbody.appendChild(tr);
+      rowEls.push({ti: ti, sl: sl, num: num});
+    });
+  }
+
+  // ---------- 主渲染 ----------
+  function render(){
+    var T = getT();
+    $("tempVal").textContent = "T = " + (T < 1 ? T.toFixed(3) : T.toFixed(2));
+    // 原地同步 token 行；不回填输入框文字，避免打字时光标跳走
+    rowEls.forEach(function(row, i){
+      row.sl.value = tokens[i].logit;
+      row.num.textContent = (tokens[i].logit >= 0 ? "+" : "") + tokens[i].logit.toFixed(1);
+    });
+
+    var zs = tokens.map(function(t){return t.logit;});
+    var ps = softmax(zs, T);
+    var maxIdx = ps.indexOf(Math.max.apply(null, ps));
+
+    // 概率条
+    var bars = $("bars"); bars.innerHTML = "";
+    tokens.forEach(function(tok, i){
+      var row = document.createElement("div"); row.className = "bar-row";
+      var lab = document.createElement("div"); lab.className = "bar-label";
+      lab.textContent = tok.text;
+      var track = document.createElement("div"); track.className = "bar-track";
+      var fill = document.createElement("div"); fill.className = "bar-fill" + (i === maxIdx ? " top" : "");
+      fill.style.width = (ps[i] * 100).toFixed(2) + "%";
+      track.appendChild(fill);
+      var pct = document.createElement("div"); pct.className = "bar-pct";
+      pct.textContent = (ps[i] * 100).toFixed(2) + "%";
+      row.appendChild(lab); row.appendChild(track); row.appendChild(pct);
+      bars.appendChild(row);
+    });
+
+    // 数值表
+    var dt = $("dataTable").getElementsByTagName("tbody")[0]; dt.innerHTML = "";
+    var xs = zs.map(function(z){return z / T;});
+    var m = Math.max.apply(null, xs);
+    tokens.forEach(function(tok, i){
+      var tr = document.createElement("tr");
+      var rel = Math.exp(xs[i] - m);
+      var relStr = rel < 0.001 ? rel.toExponential(2) : rel.toFixed(4);
+      [tok.text, tok.logit.toFixed(2), xs[i].toFixed(2), relStr, ps[i].toFixed(4)]
+        .forEach(function(v){
+          var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+        });
+      dt.appendChild(tr);
+    });
+
+    // 边界提示
+    var b = $("banner");
+    b.className = "banner"; b.innerHTML = "";
+    if(T <= 0.05){
+      b.className = "banner low";
+      b.innerHTML = "<b>⚠ 当前温度极低（T = " + T.toFixed(3) + "）</b>概率几乎全部集中到最大 logit 的 token，采样永远输出同一个 token —— 输出已退化为固定选择（等价于贪心解码）。";
+    } else if(T >= 5){
+      b.className = "banner high";
+      b.innerHTML = "<b>当前温度很高（T = " + T.toFixed(2) + "）</b>logits 之间的差距被大幅缩小，概率分布趋于均匀，即使得分最高的 token 也几乎没有优势，输出高度随机。";
+    }
+
+    renderSample();
+  }
+
+  // ---------- 采样 ----------
+  function sampleOnce(){
+    var zs = tokens.map(function(t){return t.logit;});
+    var ps = softmax(zs, getT());
+    var r = Math.random(), acc = 0, pick = tokens.length - 1;
+    for(var i = 0; i < ps.length; i++){
+      acc += ps[i];
+      if(r < acc){ pick = i; break; }
+    }
+    samples.push(pick);
+    renderSample();
+  }
+  function renderSample(){
+    var box = $("chips"); box.innerHTML = "";
+    var counts = tokens.map(function(){return 0;});
+    var zs = tokens.map(function(t){return t.logit;});
+    var topIdx = zs.indexOf(Math.max.apply(null, zs));
+    samples.forEach(function(idx){
+      counts[idx]++;
+      var c = document.createElement("span");
+      c.className = "chip" + (idx === topIdx ? " hot" : "");
+      c.textContent = tokens[idx].text;
+      box.appendChild(c);
+    });
+    if(samples.length === 0){
+      $("sampleStats").textContent = "尚未采样。";
+      return;
+    }
+    var distinct = counts.filter(function(c){return c > 0;}).length;
+    var parts = counts.map(function(c, i){
+      return c > 0 ? tokens[i].text + " × " + c : null;
+    }).filter(Boolean).join("，");
+    $("sampleStats").innerHTML =
+      "已采样 <b>" + samples.length + "</b> 次：" + parts +
+      "。共出现 <b>" + distinct + "</b> 种不同 token" +
+      (distinct === 1 ? " —— <b style='color:#b45309'>输出已退化：每次都选同一个 token（这就是温度→0 的边界现象）</b>" : "。");
+  }
+
+  // ---------- 按钮 ----------
+  $("addToken").onclick = function(){
+    if(tokens.length >= 8){ alert("最多 8 个 token"); return; }
+    tokens.push({text:"新token" + (tokens.length + 1), logit: 0});
+    buildRows(); render();
+  };
+  $("delToken").onclick = function(){
+    if(tokens.length <= 2){ alert("至少保留 2 个 token"); return; }
+    tokens.pop();
+    samples = [];
+    buildRows(); render();
+  };
+  $("resetAll").onclick = function(){
+    tokens = DEFAULT.map(function(t){return {text:t.text, logit:t.logit};});
+    samples = [];
+    buildRows(); setT(1);
+  };
+  $("sample1").onclick = function(){ sampleOnce(); };
+  $("sample10").onclick = function(){ for(var i = 0; i < 10; i++) sampleOnce(); };
+  $("sample50").onclick = function(){ for(var i = 0; i < 50; i++) sampleOnce(); };
+  $("clearSample").onclick = function(){ samples = []; renderSample(); };
+
+  buildRows(); render();
+})();
+</script>
+</body>
+</html>
